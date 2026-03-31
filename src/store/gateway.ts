@@ -434,7 +434,9 @@ interface GatewayState {
 export const useGateway = create<GatewayState>((set, get) => ({
   // Connection — defaults
   connected: false,
-  gatewayUrl: 'ws://localhost:8080',
+  // Default OpenClaw gateway runs on 127.0.0.1:18789 (see `openclaw gateway status`).
+  // Using localhost can resolve to IPv6 (::1) on some systems, causing connection failures.
+  gatewayUrl: localStorage.getItem('openclaw_gateway_url') || 'ws://127.0.0.1:18789',
   defaultModel: '',
   ws: null,
 
@@ -898,7 +900,23 @@ export const useGateway = create<GatewayState>((set, get) => ({
     set({ connected: false, ws: null });
   },
 
-  setGatewayUrl: (url) => set({ gatewayUrl: url }),
+  setGatewayUrl: (url) => {
+    // Normalize common user inputs (hostnames, http URLs) into a ws:// URL.
+    let next = (url || '').trim();
+    if (!next) return;
+    // Accept http(s) dashboard URLs and convert to ws(s)
+    next = next.replace(/^https?:\/\//i, (m) => (m.toLowerCase() === 'https://' ? 'wss://' : 'ws://'));
+    // If user provided host:port without scheme, default to ws://
+    if (!/^wss?:\/\//i.test(next)) next = `ws://${next}`;
+    // Default port if none provided
+    if (/^wss?:\/\/[^/]+$/i.test(next)) {
+      // no path; if no port, append 18789
+      const host = next.replace(/^wss?:\/\//i, '');
+      if (!host.includes(':')) next = `${next}:18789`;
+    }
+    set({ gatewayUrl: next });
+    localStorage.setItem('openclaw_gateway_url', next);
+  },
   setDefaultModel: (model) => set({ defaultModel: model }),
 
   // ── Data Setters ────────────────────────
